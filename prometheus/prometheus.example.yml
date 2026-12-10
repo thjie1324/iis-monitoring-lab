@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: windows-iis
+    static_configs:
+      - targets: ["192.0.2.10:9182"] # 문서용 주소. 실습용 Windows 주소로 교체합니다.
