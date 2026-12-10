@@ -1,15 +1,30 @@
 # 검증 기록
 
-아래는 판정 기준이며 실행 결과가 아닙니다. 브라우저는 부가 요청을 보낼 수 있으므로, 비교할 때는 별도 브라우저 탭을 닫고 일회용 IIS 페이지에 소량의 GET 요청을 보냅니다.
+Windows 11 Pro VM에 IIS와 windows_exporter 0.32.2를 설치하고, 같은 VMware NAT 네트워크의 Ubuntu 24.04 VM에서 Docker Compose로 Prometheus 3.13.7과 Grafana 13.3.3을 실행했습니다.
 
-| 단계 | 통과 기준 | 실제 IIS 확인 |
-| --- | --- | --- |
-| IIS | 테스트 페이지가 HTTP 200으로 응답한다 | 미실행 |
-| exporter | Windows exporter가 해당 사이트의 IIS 카운터를 노출한다 | 미실행 |
-| Prometheus | `/targets`에서 대상이 UP이고, 같은 사이트·메서드의 카운터가 테스트 요청 뒤 증가한다 | 미실행 |
-| Grafana | 같은 시계열을 조회하고 테스트 구간에서 변화를 볼 수 있다 | 미실행 |
+| 확인 지점 | 관측 결과 |
+| --- | --- |
+| IIS | Windows VM의 로컬 테스트 페이지에 보낸 GET 요청 20건이 모두 HTTP 200으로 응답 |
+| windows_exporter | Ubuntu VM에서 `/metrics`에 접근해 `site="Default Web Site"`, `method="GET"` 시계열 확인 |
+| Prometheus | `up{job="windows-iis"}`가 1이며, 해당 IIS 시계열의 누적값이 0에서 20으로 증가 |
+| Grafana | `IIS Lab: Request Counter`에서 같은 시계열이 0에서 20으로 바뀌는 구간 확인 |
 
-1. 처음에는 Prometheus에서 `windows_iis_requests_total`을 그대로 조회해 실제 `site`, `method` 값을 확인합니다. `up{job="windows-iis"} = 1`은 exporter를 수집했다는 뜻이며 IIS의 정상 동작을 보장하지 않습니다.
-2. 사이트와 메서드를 좁힌 시계열의 값을 기록하고, 테스트 페이지에 GET 요청을 소량 보냅니다. 다음 수집 이후 같은 시계열을 조회해 증가 여부를 봅니다. 다른 트래픽이 섞일 수 있으므로 환경을 통제하지 않았다면 정확한 증가량을 단정하지 않습니다.
-3. Grafana의 `IIS Lab: Request Counter` 대시보드에서 같은 시계열을 확인합니다. 사이트·메서드를 좁혀 볼 때는 탐색(Explore)에서 같은 PromQL에 레이블 조건을 추가합니다. 원시 카운터의 변화를 먼저 보고, 충분한 샘플이 쌓인 뒤 요청/초가 필요하면 `rate(windows_iis_requests_total{job="windows-iis",site="<관측한 사이트>",method="<관측한 메서드>"}[1m])`를 사용합니다.
-4. 결과를 기록할 때는 설치 버전, 관측한 레이블, 요청 전후 수치, 확인하지 못한 항목을 남깁니다. 캡처에는 실제 내부 주소나 계정 정보가 보이지 않게 합니다.
+![Grafana에서 Default Web Site의 GET 누적 요청 수가 0에서 20으로 증가](images/grafana-iis-get-0-to-20.png)
+
+## 같은 방식으로 확인하기
+
+1. Prometheus에서 아래 쿼리로 기준값을 기록합니다. 사이트 이름이 다르면 먼저 레이블 값을 확인합니다.
+2. Windows VM의 PowerShell에서 아래 명령을 실행합니다. 브라우저에서 IIS 페이지를 열면 부가 요청이 섞일 수 있으니, 증가량을 비교할 때는 테스트 명령만 사용합니다.
+3. 다음 수집 이후 같은 쿼리를 실행해 기준값과 비교합니다. 이전에 요청이 있었다면 0이 아닐 수 있으므로 절대값이 아니라 **증가량**을 봅니다.
+
+```promql
+windows_iis_requests_total{job="windows-iis",site="Default Web Site",method="GET"}
+```
+
+```powershell
+1..20 | ForEach-Object {
+    curl.exe -fsS -o NUL -w '%{http_code}\n' http://127.0.0.1/
+} | Group-Object
+```
+
+`up=1`은 Prometheus가 exporter 수집에 성공했다는 뜻입니다. IIS가 실제로 요청에 응답했는지는 HTTP 상태로 별도로 확인했습니다. 그래프는 누적 요청 수이며, 요청/초·오류율·알림은 이번 실습 범위에 포함하지 않았습니다.
