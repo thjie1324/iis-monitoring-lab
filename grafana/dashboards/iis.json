@@ -1,0 +1,44 @@
+{
+  "id": null,
+  "uid": "iis-lab",
+  "title": "IIS Lab: Request Counter",
+  "tags": [
+    "lab",
+    "iis"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "IIS 요청 누적 카운터",
+      "description": "실제 요청 수집을 확인하는 누적 카운터입니다. 데이터 없음과 0은 다릅니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "iis-prometheus"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "iis-prometheus"
+          },
+          "expr": "windows_iis_requests_total{job=\"windows-iis\"}",
+          "legendFormat": "{{site}} / {{method}}"
+        }
+      ]
+    }
+  ]
+}
